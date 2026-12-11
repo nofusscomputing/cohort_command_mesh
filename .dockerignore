@@ -1,0 +1,7 @@
+.centurion/
+venv/
+
+.gitignore
+LICENSE
+pyproject.toml
+README.md
