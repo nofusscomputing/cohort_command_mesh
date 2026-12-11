@@ -1,0 +1,142 @@
+---
+
+name: 'CI'
+
+
+on:
+  # Pull Requests
+  #
+  # Must only run on event `pull_request` as there are jobs that are required
+  # to pass to meet QA. Forked PR's to only go to `feat-` branches which are
+  # intended to be merged to dev.
+  #
+  pull_request:
+    branches:
+      - '**'
+    types:
+      - opened
+      - synchronize    # covers commits
+      - reopened
+  push:
+    branches:
+      - '**'
+    tags:
+      - '*'
+
+
+env:
+  PYTHON_VERSION: '3.11'
+  PYTHON_VERSIONS: '["3.11","3.12","3.13"]'
+
+jobs:
+
+
+  init:
+    if: >-
+      github.repository == 'nofusscomputing/cohort_command_mesh'
+        &&
+      (
+        github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+          ||
+        github.event_name == 'push'
+      )
+    runs-on: ubuntu-latest
+    outputs:
+      PYTHON_VERSION: ${{ steps.python-vars.outputs.ENV_PYTHON_VERSION }}
+      PYTHON_VERSIONS: ${{ steps.python-vars.outputs.ENV_PYTHON_VERSIONS }}
+    steps:
+
+
+      - name: Use Workflow env vars
+        id: python-vars
+        shell: bash
+        run: |
+          echo 'ENV_PYTHON_VERSION=${{ env.PYTHON_VERSION }}' >> $GITHUB_OUTPUT
+
+          echo 'ENV_PYTHON_VERSIONS=${{ env.PYTHON_VERSIONS }}' >> $GITHUB_OUTPUT
+
+
+
+  mkdocs:
+    name: 'MKDocs'
+    if: >-
+      (
+        github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+          ||
+        github.event_name == 'push'
+      )
+    permissions:
+      pull-requests: write
+      contents: write
+      statuses: write
+      checks: write
+      actions: write
+    uses: nofusscomputing/action_mkdocs/.github/workflows/reusable_mkdocs.yaml@development
+
+
+  docker:
+    name: 'Docker'
+    if: >-
+      !startsWith(github.ref, 'refs/tags/')
+        &&
+      (
+        github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.event.pull_request.base.repo.full_name
+          ||
+        github.event_name == 'push'
+      )
+    uses: nofusscomputing/action_docker/.github/workflows/docker.yaml@development
+    with:
+      DOCKER_BUILD_IMAGE_NAME: "nofusscomputing/cohort-command-mesh"
+      DOCKER_PUBLISH_REGISTRY: "docker.io"
+      DOCKER_PUBLISH_IMAGE_NAME: "nofusscomputing/cohort-command-mesh"
+    secrets:
+      DOCKER_PUBLISH_USERNAME: ${{ secrets.NFC_DOCKERHUB_USERNAME }}
+      DOCKER_PUBLISH_PASSWORD: ${{ secrets.NFC_DOCKERHUB_TOKEN }}
+
+
+  docker_tag:
+    name: 'Docker'
+    if: >-
+      github.repository == 'nofusscomputing/cohort_command_mesh'
+        &&
+      startsWith(github.ref, 'refs/tags/')
+        &&
+      github.event_name != 'pull_request'
+    uses: nofusscomputing/action_docker/.github/workflows/docker.yaml@development
+    with:
+      DOCKER_BUILD_IMAGE_NAME: "nofusscomputing/cohort-command-mesh"
+      DOCKER_PUBLISH_REGISTRY: "docker.io"
+      DOCKER_PUBLISH_IMAGE_NAME: "nofusscomputing/cohort-command-mesh"
+    secrets:
+      DOCKER_PUBLISH_USERNAME: ${{ secrets.NFC_DOCKERHUB_USERNAME }}
+      DOCKER_PUBLISH_PASSWORD: ${{ secrets.NFC_DOCKERHUB_TOKEN }}
+
+
+
+  # kustomize:
+  #   name: Kustomize Manifest Update
+  #   runs-on: ubuntu-latest
+  #   if: >-
+  #     (
+  #       github.ref_name == 'master'
+  #       || github.ref_name == 'development'
+  #       || startsWith(github.ref_name, 'feat-')
+  #     )
+  #   needs:
+  #     - docker
+  #     - python
+  #   environment:
+  #     name: Kustomize Manifest Update
+  #     url: https://github.com/nofusscomputing/kubernetes
+  #   steps:
+
+
+
+  #     - name: Trigger Update Centurion UI Manifests
+  #       env:
+  #         GH_TOKEN: ${{ secrets.TOKEN_BOT_PR_COMMIT }}
+  #       run: |
+  #         gh workflow run manifest_update.yaml \
+  #           --repo nofusscomputing/kubernetes \
+  #           --ref development \
+  #           -f KUSTOMIZE_APP_DIR=cohort_command_mesh;
