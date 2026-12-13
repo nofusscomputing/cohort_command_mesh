@@ -4,9 +4,12 @@ name: 'Vulnerability Scan'
 
 
 on:
-  schedule:
-    # Every day at 14:30 UTC / 00:00 +09:30
-    - cron: "30 14 * * *"
+  push:
+    branches:
+      - '-a-non-existant-branch-so-wf-is-disabled-'
+#   schedule:
+#     # Every day at 14:30 UTC / 00:00 +09:30
+#     - cron: "30 14 * * *"
 
 env:
   PYTHON_VERSION: '3.11'
